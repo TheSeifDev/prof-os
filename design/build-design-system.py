@@ -290,6 +290,64 @@ def folder_icon_small(emblem: str) -> str:
     )
 
 
+
+# --------------------------------------------------------------------------- status (tray) icons
+# Monochrome Windows 11-style status glyphs for the taskbar tray: network, Wi-Fi and volume.
+# Drawn on a 24 px grid with a 1.8 px round stroke; no red "error" colors - states are shown with
+# shape and opacity so a disconnected VM or laptop does not look broken.
+_ST_INK = "#EAF1FB"
+def _st_svg(body: str) -> str:
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">'
+        f'<g fill="none" stroke="{_ST_INK}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{body}</g></svg>\n'
+    )
+_SPK = f'<path d="M3.5 9.6h3.4L12 5.4v13.2l-5.1-4.2H3.5z" fill="{_ST_INK}" stroke-width="1.2"/>'
+def _volume(level: str) -> str:
+    if level == "muted":
+        return _SPK + '<path d="M15.6 9.6l5 4.8M20.6 9.6l-5 4.8"/>'
+    arcs = {"low": ['<path d="M15.2 9.6a3.6 3.6 0 0 1 0 4.8"/>'],
+            "medium": ['<path d="M15.2 9.6a3.6 3.6 0 0 1 0 4.8"/>', '<path d="M17.6 7.3a7 7 0 0 1 0 9.4"/>'],
+            "high": ['<path d="M15.2 9.6a3.6 3.6 0 0 1 0 4.8"/>', '<path d="M17.6 7.3a7 7 0 0 1 0 9.4"/>',
+                     '<path d="M20 5a10.3 10.3 0 0 1 0 14"/>']}[level]
+    return _SPK + "".join(arcs)
+_GLOBE = ('<circle cx="12" cy="12" r="8.2"/><path d="M3.8 12h16.4"/>'
+          '<path d="M12 3.8c2.5 2.4 3.7 5.1 3.7 8.2s-1.2 5.8-3.7 8.2c-2.5-2.4-3.7-5.1-3.7-8.2S9.5 6.2 12 3.8z"/>')
+def _wifi(level: int, slash: bool = False) -> str:
+    arcs = ["M9.2 15.6a4 4 0 0 1 5.6 0", "M6.4 12.8a8 8 0 0 1 11.2 0", "M3.6 10a12 12 0 0 1 16.8 0"]
+    out = '<circle cx="12" cy="18.4" r="1.15" fill="%s" stroke="none"/>' % _ST_INK
+    for i, d in enumerate(arcs):
+        op = 1 if i < level else 0.28
+        out += f'<path d="{d}" opacity="{op}"/>'
+    if slash:
+        out += '<path d="M4 4l16 16"/>'
+    return out
+def _status_icons() -> dict[str, str]:
+    icons: dict[str, str] = {}
+    for lvl in ("low", "medium", "high", "muted"):
+        body = _st_svg(_volume(lvl))
+        for n in (f"audio-volume-{lvl}", f"audio-volume-{lvl}-symbolic", f"audio-volume-{lvl}-panel"):
+            icons[n] = body
+    for n in ("network-wired", "network-wired-activated", "network-wired-symbolic", "network-connect",
+              "network-wired-activated-symbolic", "network-transmit-receive", "network-idle"):
+        icons[n] = _st_svg(_GLOBE)
+    off = _st_svg('<g opacity="0.55">' + _GLOBE + "</g>" + '<path d="M5 5l14 14"/>')
+    for n in ("network-wired-disconnected", "network-wired-unavailable", "network-offline", "network-disconnect",
+              "network-error", "network-wired-disconnected-symbolic", "network-offline-symbolic",
+              "network-wireless-disconnected", "network-wireless-offline", "network-unavailable"):
+        icons[n] = off
+    levels = {"excellent": 3, "good": 3, "ok": 2, "weak": 1, "none": 0}
+    for name, lv in levels.items():
+        body = _st_svg(_wifi(lv))
+        for n in (f"network-wireless-signal-{name}", f"network-wireless-signal-{name}-symbolic",
+                  f"network-wireless-signal-{name}-secure"):
+            icons[n] = body
+    for pct, lv in ((100, 3), (80, 3), (60, 2), (40, 2), (20, 1), (0, 0)):
+        body = _st_svg(_wifi(lv))
+        for n in (f"network-wireless-{pct}", f"network-wireless-connected-{pct}", f"network-wireless-{pct}-symbolic"):
+            icons[n] = body
+    icons["network-wireless"] = icons["network-wireless-connected"] = icons["network-wireless-activated"] = _st_svg(_wifi(3))
+    return icons
+
 def build_icon_theme(out: Path) -> list[str]:
     if out.exists():
         shutil.rmtree(out)
@@ -312,13 +370,22 @@ def build_icon_theme(out: Path) -> list[str]:
                 (large_dir / f"{alias}.svg").write_text(svg, encoding="utf-8")
                 (small_dir / f"{alias}.svg").write_text(small_svg, encoding="utf-8")
                 names.append(f"{ctx}/{alias}")
+    for sub, size_dir in (("small", "small"), ("scalable", "scalable")):
+        sd = out / sub / "status"
+        sd.mkdir(parents=True, exist_ok=True)
+        for alias, svg in _status_icons().items():
+            (sd / f"{alias}.svg").write_text(svg, encoding="utf-8")
+            if sub == "small":
+                names.append(f"status/{alias}")
     context_names = {"apps": "Applications", "places": "Places", "categories": "Categories", "devices": "Devices"}
-    directories = [f"small/{c}" for c in contexts] + [f"scalable/{c}" for c in contexts]
+    directories = [f"small/{c}" for c in contexts] + [f"scalable/{c}" for c in contexts] + ["small/status", "scalable/status"]
     sections = []
     for c in contexts:
         sections.append(f"[small/{c}]\nContext={context_names[c]}\nSize=22\nMinSize=16\nMaxSize=32\nType=Scalable\n")
     for c in contexts:
         sections.append(f"[scalable/{c}]\nContext={context_names[c]}\nSize=48\nMinSize=33\nMaxSize=512\nType=Scalable\n")
+    sections.append("[small/status]\nContext=Status\nSize=22\nMinSize=16\nMaxSize=32\nType=Scalable\n")
+    sections.append("[scalable/status]\nContext=Status\nSize=48\nMinSize=33\nMaxSize=512\nType=Scalable\n")
     (out / "index.theme").write_text(
         "[Icon Theme]\nName=ProfOS\nComment=PROF Design System icon theme - 24 px grid, 1.75 px round stroke, accent gradient\n"
         f"Inherits=breeze-dark,hicolor\nDirectories={','.join(directories)}\n"
@@ -440,6 +507,37 @@ def _svg_doc(width: int, height: int, body: str, prefixes: tuple[str, ...] = (""
             f"{body}{hints}</svg>\n")
 
 
+
+def _plasma_icon_sheet(icons: dict[str, str]) -> str:
+    """One Plasma-theme icon SVG: every name is emitted as 22-22-<name>, 16-16-<name> and <name>
+    on a 24 px pitch with an invisible bounds rect (Plasma renders elements by id and bounds)."""
+    parts = []
+    x = 0
+    for name, body in icons.items():
+        for pre in ("22-22-", "16-16-", ""):
+            parts.append(
+                f'<g id="{pre}{name}" transform="translate({x} 0)"><rect width="22" height="22" fill="none"/>'
+                f'<g transform="translate(-1 -1) scale(1.0)" fill="none" stroke="{_ST_INK}" stroke-width="1.8" '
+                f'stroke-linecap="round" stroke-linejoin="round">{body}</g></g>'
+            )
+            x += 24
+    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {x} 22" width="{x}" height="22">' + "".join(parts) + "</svg>\n"
+def _plasma_status_sheets() -> dict[str, str]:
+    audio = {f"audio-volume-{l}": _volume(l) for l in ("muted", "low", "medium", "high")}
+    net: dict[str, str] = {}
+    off = '<g opacity="0.55">' + _GLOBE + "</g>" + '<path d="M5 5l14 14"/>'
+    for n in ("network-wired", "network-wired-activated", "network-wired-available", "network-wired-activated-limited",
+              "network-wired-activated-locked"):
+        net[n] = _GLOBE
+    for n in ("network-unavailable", "network-wireless-disconnected", "network-wireless-off", "network-flightmode-on",
+              "network-mobile-off", "network-wireless-available", "network-wireless-on"):
+        net[n] = off if "off" in n or n.endswith("disconnected") or n.endswith("unavailable") else _wifi(3)
+    for pct, lv in ((100, 3), (80, 3), (60, 2), (40, 2), (20, 1), (0, 0)):
+        for suf in ("", "-locked", "-limited"):
+            net[f"network-wireless-{pct}{suf}"] = _wifi(lv)
+        net[f"network-wireless-connected-{'00' if pct == 0 else pct}"] = _wifi(lv)
+    return {"icons/audio.svg": _plasma_icon_sheet(audio), "icons/network.svg": _plasma_icon_sheet(net)}
+
 def build_plasma_theme(out: Path) -> list[str]:
     """Generate the 'prof-glass' Plasma desktop theme; unlisted SVGs fall back to Breeze ('default')."""
     if out.exists():
@@ -492,6 +590,7 @@ def build_plasma_theme(out: Path) -> list[str]:
         body += _hints(f"{prefix}-", 60, i * 40, 4, 4, 6, 6)
     files["widgets/viewitem.svg"] = _svg_doc(100, 120, body, ("", "hover-", "selected-", "selected+hover-"))
 
+    files.update(_plasma_status_sheets())
     for rel, text in files.items():
         path = out / rel
         path.parent.mkdir(parents=True, exist_ok=True)

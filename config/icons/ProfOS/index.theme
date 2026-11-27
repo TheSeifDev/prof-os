@@ -2,7 +2,7 @@
 Name=ProfOS
 Comment=PROF Design System icon theme - 24 px grid, 1.75 px round stroke, accent gradient
 Inherits=breeze-dark,hicolor
-Directories=small/apps,small/places,small/categories,small/devices,scalable/apps,scalable/places,scalable/categories,scalable/devices
+Directories=small/apps,small/places,small/categories,small/devices,scalable/apps,scalable/places,scalable/categories,scalable/devices,small/status,scalable/status
 FollowsColorScheme=false
 
 [small/apps]
@@ -56,6 +56,20 @@ Type=Scalable
 
 [scalable/devices]
 Context=Devices
+Size=48
+MinSize=33
+MaxSize=512
+Type=Scalable
+
+[small/status]
+Context=Status
+Size=22
+MinSize=16
+MaxSize=32
+Type=Scalable
+
+[scalable/status]
+Context=Status
 Size=48
 MinSize=33
 MaxSize=512

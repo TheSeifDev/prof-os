@@ -114,7 +114,7 @@ Item {
     // ---- Taskbar button ----
     Plasmoid.compactRepresentation: MouseArea {
         id: startButton
-        readonly property int side: Math.round(44 * root.px)
+        readonly property int side: Math.round(48 * root.px)
         Layout.minimumWidth: side
         Layout.preferredWidth: side
         Layout.maximumWidth: side
@@ -133,13 +133,17 @@ Item {
             border.color: Qt.rgba(1, 1, 1, 0.06)
             Behavior on color { ColorAnimation { duration: 120 } }
         }
-        PlasmaCore.IconItem {
+        Image {
             anchors.centerIn: parent
-            width: Math.round(26 * root.px)
+            width: Math.round(36 * root.px)
             height: width
-            source: plasmoid.configuration.icon
-            active: startButton.containsMouse
-            scale: startButton.pressed ? 0.86 : 1
+            source: Qt.resolvedUrl("../images/start-logo.png")
+            sourceSize: Qt.size(128, 128)
+            fillMode: Image.PreserveAspectFit
+            smooth: true
+            mipmap: true
+            opacity: startButton.containsMouse || plasmoid.expanded ? 1 : 0.92
+            scale: startButton.pressed ? 0.86 : (startButton.containsMouse ? 1.08 : 1)
             Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
         }
     }

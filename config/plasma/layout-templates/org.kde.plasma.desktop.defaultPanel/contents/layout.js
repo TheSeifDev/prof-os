@@ -11,7 +11,7 @@ bar.hiding = "none";
 var balance = bar.addWidget("org.kde.plasma.panelspacer");
 balance.currentConfigGroup = ["General"];
 balance.writeConfig("expanding", "false");
-balance.writeConfig("length", "168");
+balance.writeConfig("length", "176");
 
 var leftFlex = bar.addWidget("org.kde.plasma.panelspacer");
 leftFlex.currentConfigGroup = ["General"];
@@ -74,7 +74,11 @@ clock.writeConfig("dateDisplayFormat", "BelowTime");
 clock.writeConfig("dateFormat", "custom");
 clock.writeConfig("customDateFormat", "d/M/yyyy");
 clock.writeConfig("showSeconds", "0");
-clock.writeConfig("autoFontAndSize", "true");
+clock.writeConfig("autoFontAndSize", "false");
+clock.writeConfig("fontFamily", "Inter");
+clock.writeConfig("fontSize", "10");
+clock.writeConfig("fontWeight", "400");
+clock.writeConfig("fontStyleName", "Regular");
 
 // Windows 11-style wallpaper default (guarded so a scripting difference never breaks the bar).
 try {
