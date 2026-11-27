@@ -96,7 +96,7 @@ install_required \
   systemd-sysv systemd-resolved dbus dbus-x11 sudo locales tzdata \
   ca-certificates curl wget gnupg gpg-agent xz-utils zstd unzip \
   casper calamares initramfs-tools linux-generic linux-firmware \
-  xserver-xorg sddm kde-plasma-desktop kwin-wayland plasma-workspace-wayland \
+  xserver-xorg sddm kde-plasma-desktop kwin-wayland kwin-x11 plasma-workspace-wayland \
   plasma-nm plasma-pa dolphin konsole systemsettings kde-cli-tools \
   breeze breeze-gtk-theme breeze-cursor-theme breeze-icon-theme \
   network-manager network-manager-config-connectivity-ubuntu \
@@ -213,14 +213,13 @@ fi
 
 apt-mark hold snapd >/dev/null 2>&1 || true
 
-# Wayland-first SDDM autologin is limited to the live ISO; Calamares removes it post-install.
+# The live ISO autologs into the Plasma X11 session. kwin-x11 provides the window manager
+# (title bars, focus, task indicators, Meta key); the Wayland session stays selectable at login.
 install -d -m 0755 /etc/sddm.conf.d
-session=plasma.desktop
-[[ -e /usr/share/wayland-sessions/plasma.desktop ]] || session=plasmawayland.desktop
 cat >/etc/sddm.conf.d/10-prof-live.conf <<EOF
 [Autologin]
 User=prof
-Session=${session}
+Session=plasma.desktop
 Relogin=false
 EOF
 systemctl set-default graphical.target >/dev/null 2>&1 || true

@@ -34,7 +34,7 @@ inactiveBackground=11,14,20
 inactiveForeground=148,163,184
 
 [Icons]
-Theme=ProfOS
+Theme=ProfFluent
 
 [KDE]
 contrast=4

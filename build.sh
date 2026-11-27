@@ -126,6 +126,11 @@ root cp -a "$ROOT_DIR/config/icons/ProfOS" "$CHROOT_DIR/usr/share/icons/ProfOS"
 root rm -rf -- "$CHROOT_DIR/usr/share/plasma/desktoptheme/prof-glass"
 root install -d "$CHROOT_DIR/usr/share/plasma/desktoptheme"
 root cp -a "$ROOT_DIR/config/plasma/desktoptheme/prof-glass" "$CHROOT_DIR/usr/share/plasma/desktoptheme/prof-glass"
+# Window decoration and Windows 11-style Fluent icon theme.
+root rm -rf -- "$CHROOT_DIR/usr/share/aurorae/themes/ProfFluent-dark"
+root install -d "$CHROOT_DIR/usr/share/aurorae/themes"
+root cp -a "$ROOT_DIR/config/aurorae/ProfFluent-dark" "$CHROOT_DIR/usr/share/aurorae/themes/ProfFluent-dark"
+bash "$ROOT_DIR/scripts/install-fluent-icons.sh" "$CHROOT_DIR"
 # Stale Plasma SVG caches would keep showing the previous panel theme on resumed builds.
 root rm -rf -- "$CHROOT_DIR/home/prof/.cache/plasma-svgelements"* "$CHROOT_DIR/home/prof/.cache/plasma_theme_"* \
   "$CHROOT_DIR/home/prof/.cache/icon-cache.kcache" 2>/dev/null || true
@@ -198,8 +203,8 @@ fi
 # floating preferences in the correct plasmashellrc file on resumed builds.
 if [[ -d "$CHROOT_DIR/home/prof" ]]; then
   for rel in .config/plasmarc .config/plasmashellrc .config/kdeglobals .config/kwinrc \
-    .config/Kvantum/kvantum.kvconfig .config/Kvantum/ProfGlassDark/ProfGlassDark.kvconfig \
-    .config/Kvantum/ProfGlassDark/ProfGlassDark.svg .local/share/color-schemes/ProfGlassDark.colors; do
+    .config/Kvantum/kvantum.kvconfig .config/Kvantum/ProfFluentDark/ProfFluentDark.kvconfig \
+    .config/Kvantum/ProfFluentDark/ProfFluentDark.svg .local/share/color-schemes/ProfGlassDark.colors; do
     root install -D -m 0644 "$ROOT_DIR/config/skel/$rel" "$CHROOT_DIR/home/prof/$rel"
     root chown --reference="$CHROOT_DIR/home/prof/.config" "$CHROOT_DIR/home/prof/$rel"
   done
@@ -209,6 +214,9 @@ if [[ -d "$CHROOT_DIR/home/prof" ]]; then
     "$CHROOT_DIR/home/prof/.config/Kvantum" "$CHROOT_DIR/home/prof/.local/share/color-schemes" 2>/dev/null || true
 fi
 
+# Resumed builds keep an older SDDM autologin; force the X11 session that has a window manager.
+root install -d "$CHROOT_DIR/etc/sddm.conf.d"
+printf '[Autologin]\nUser=prof\nSession=plasma.desktop\nRelogin=false\n' | root tee "$CHROOT_DIR/etc/sddm.conf.d/10-prof-live.conf" >/dev/null
 log 'installing PROF OS Windows 11-style centered taskbar layout'
 root install -D -m 0644 \
   "$ROOT_DIR/config/plasma/layout-templates/org.kde.plasma.desktop.defaultPanel/contents/layout.js" \
