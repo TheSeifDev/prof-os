@@ -1,0 +1,12 @@
+# Blue-team packages installed inside the isolated prof-blue container
+tshark
+wireshark-qt
+zeek
+suricata
+yara
+lynis
+python3-volatility3
+volatility3
+python3-pip
+python3-venv
+cyberchef-local

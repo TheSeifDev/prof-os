@@ -1,0 +1,9 @@
+.build/
+.build.log
+out/*.iso
+out/*.iso.sha256
+out/BUILD_MANIFEST.json
+prof-os-v2-handoff-bundle.tar.gz
+__pycache__/
+*.py[cod]
+wget-log*

@@ -1,0 +1,10 @@
+# Red-team packages installed inside the isolated prof-red container
+nmap
+ffuf
+nuclei
+sqlmap
+metasploit-framework
+netexec
+responder
+seclists
+macchanger

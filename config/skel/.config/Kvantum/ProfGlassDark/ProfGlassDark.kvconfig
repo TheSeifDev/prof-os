@@ -1,0 +1,41 @@
+[General]
+author=PROF OS
+comment=PROF Design System 1.0.0 - dark glass
+name=ProfGlassDark
+translucent_windows=true
+left_click_change_tab=false
+
+[About]
+Description=PROF OS v2 dark glass theme
+
+[ColorScheme]
+window.color=#0B0E14
+window.text.color=#F1F5F9
+base.color=#12161F
+base.text.color=#F1F5F9
+alt.base.color=#181E2A
+alternate.base.color=#181E2A
+button.color=#181E2A
+button.text.color=#F1F5F9
+highlight.color=#38BDF8
+highlight.text.color=#0B0E14
+link.color=#38BDF8
+link.visited.color=#6366F1
+mid.color=#94A3B8
+shadow.color=#0B0E14
+
+[Hacks]
+transparent_dolphin_view=false
+blur_translucent=true
+respect_DE=true
+
+[PanelButtonCommand]
+left=0
+right=0
+
+[Size]
+default_size=1
+
+[Compositing]
+shadow_size=8
+shadow_strength=35

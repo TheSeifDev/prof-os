@@ -1,0 +1,80 @@
+name: Build PROF OS v2 ISO
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build and verify amd64 live ISO
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Free runner disk space
+        shell: bash
+        run: |
+          sudo rm -rf /usr/local/lib/android/sdk /usr/share/dotnet /opt/ghc \
+            /usr/local/share/boost /usr/local/.ghcup /usr/share/swift
+          sudo apt-get clean
+          df -h /
+
+      - name: Install ISO build and validation dependencies
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin \
+            mtools dosfstools python3-pil python3-yaml shellcheck curl ca-certificates \
+            gnupg rsync
+          df -h /
+
+      - name: Build ISO
+        shell: bash
+        run: sudo ./build.sh
+
+      - name: Verify source and ISO
+        shell: bash
+        run: ./verify.sh
+
+      - name: Upload ISO workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: prof-os-v2-amd64
+          path: |
+            out/prof-os-v2-amd64.iso
+            out/prof-os-v2-amd64.iso.sha256
+            out/BUILD_MANIFEST.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - name: Check release asset size
+        id: release-size
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          bytes=$(stat -c '%s' out/prof-os-v2-amd64.iso)
+          if (( bytes < 1900000000 )); then
+            echo 'upload=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'upload=false' >> "$GITHUB_OUTPUT"
+            echo "ISO is ${bytes} bytes; retained as a workflow artifact because it exceeds the safe release-asset limit."
+          fi
+
+      - name: Publish ISO assets on version tags
+        if: startsWith(github.ref, 'refs/tags/v') && steps.release-size.outputs.upload == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            out/prof-os-v2-amd64.iso
+            out/prof-os-v2-amd64.iso.sha256
+            out/BUILD_MANIFEST.json
+          fail_on_unmatched_files: true

@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+IFS=$'\n\t'
+
+STATE_FILE=${PROF_MODE_STATE_FILE:-/tmp/prof-mode.state}
+SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+
+log() { printf '[prof-mode] %s\n' "$*"; }
+warn() { printf '[prof-mode] warning: %s\n' "$*" >&2; }
+die() { warn "$*"; exit 1; }
+have() { command -v "$1" >/dev/null 2>&1; }
+root_cmd() { if [ "$(id -u)" -eq 0 ]; then command "$@"; elif have sudo; then sudo "$@"; else die "sudo is required for: $*"; fi; }
+service() {
+  local action=$1 name=$2
+  have systemctl || { warn "systemctl unavailable; cannot $action $name"; return 0; }
+  if [ "$action" = start ] || [ "$action" = enable ]; then root_cmd systemctl "$action" "$name" >/dev/null 2>&1 || warn "could not $action $name"; else root_cmd systemctl "$action" "$name" >/dev/null 2>&1 || warn "could not $action $name"; fi
+}
+write_state() { printf '%s\n' "$1" >"$STATE_FILE"; }
+read_state() { [ -s "$STATE_FILE" ] && head -n1 "$STATE_FILE" || printf 'CORE\n'; }
+
+start_docker() { service start docker; }
+stop_docker() { service stop docker; }
+start_ollama() { service start ollama; }
+stop_ollama() { service stop ollama; }
+stop_tor() { service stop tor; service stop tor@default; }
+start_tor() { service start tor; service start tor@default; }
+
+mode_dev() { stop_tor; stop_ollama; service stop auditd; start_docker; write_state dev; log 'active mode: dev'; }
+mode_ai() {
+  stop_tor; start_docker; start_ollama; write_state ai; log 'active mode: ai'
+  if have nvidia-smi; then nvidia-smi --query-gpu=name,memory.total,memory.used --format=csv,noheader || warn 'nvidia-smi failed'; else log 'GPU: NVIDIA unavailable; using CPU fallback'; fi
+}
+confirm() { local answer; read -r -p "$1 [y/N] " answer; [[ $answer =~ ^[Yy]([Ee][Ss])?$ ]]; }
+choose_iface() {
+  local iface=${PROF_NETWORK_INTERFACE:-}
+  if [ -z "$iface" ] && have ip; then iface=$(ip route get 1.1.1.1 2>/dev/null | awk '{for (i=1;i<=NF;i++) if ($i=="dev") {print $(i+1); exit}}'); fi
+  printf '%s\n' "${iface:-}" 
+}
+spoof_mac() {
+  have ip || { warn 'ip command unavailable; cannot spoof MAC'; return 1; }
+  have macchanger || { warn 'macchanger unavailable; install it before using --spoof-mac'; return 1; }
+  local iface; iface=$(choose_iface)
+  [ -n "$iface" ] || { warn 'could not determine default network interface'; return 1; }
+  warn "This will disconnect networking briefly and randomize MAC address on '$iface'."
+  confirm "Continue with MAC cycling on $iface?" || { log 'MAC spoof cancelled'; return 0; }
+  root_cmd ip link set dev "$iface" down
+  if ! root_cmd macchanger --randomize "$iface"; then root_cmd ip link set dev "$iface" up; return 1; fi
+  root_cmd ip link set dev "$iface" up
+}
+mode_red() {
+  local spoof=0 arg
+  for arg in "$@"; do case $arg in --spoof-mac) spoof=1;; *) die "unknown red option: $arg";; esac; done
+  stop_docker; stop_ollama; start_tor
+  [ "$spoof" -eq 1 ] && spoof_mac
+  write_state red; log 'active mode: red'
+}
+mode_blue() {
+  stop_tor
+  if have systemctl && { have auditd || systemctl list-unit-files auditd.service >/dev/null 2>&1; }; then service start auditd; service enable auditd; else warn 'auditd is not installed or systemd is unavailable'; fi
+  if [ -x "$SCRIPT_DIR/prof-subsystem" ]; then "$SCRIPT_DIR/prof-subsystem" init-blue || warn 'blue subsystem setup failed'; else warn 'prof-subsystem not found; install prof-blue manually'; fi
+  if have podman && podman container exists prof-blue 2>/dev/null; then podman start prof-blue >/dev/null 2>&1 || true; fi
+  write_state blue; log 'active mode: blue'
+}
+mode_lite() {
+  local current next kwrite qdbus=''
+  if have kwriteconfig6; then kwrite=kwriteconfig6; elif have kwriteconfig5; then kwrite=kwriteconfig5; else warn 'KWin configuration tools unavailable'; return 1; fi
+  if have qdbus6; then qdbus=qdbus6; elif have qdbus; then qdbus=qdbus; else warn 'qdbus is unavailable; settings will be saved without live reconfiguration'; fi
+  current=${PROF_LITE_STATE_FILE:-/tmp/prof-mode-lite.state}
+  next=on; [ -s "$current" ] && [ "$(cat "$current")" = on ] && next=off
+  if [ "$next" = on ]; then
+    "$kwrite" --file kwinrc --group Plugins --key blurEnabled false
+    "$kwrite" --file kdeglobals --group KDE --key AnimationDurationFactor 0
+    log 'lite mode enabled: blur and animations disabled'
+  else
+    "$kwrite" --file kwinrc --group Plugins --key blurEnabled true
+    "$kwrite" --file kdeglobals --group KDE --key AnimationDurationFactor 1
+    log 'lite mode disabled: restored blur and normal animation speed'
+  fi
+  printf '%s\n' "$next" >"$current"
+  if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+    warn 'no active KDE D-Bus session; saved settings will apply at the next login'
+  elif [ -n "$qdbus" ]; then
+    "$qdbus" org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || warn 'KWin reconfigure unavailable; log out/in to apply'
+  else
+    warn 'qdbus unavailable; log out/in to apply saved settings'
+  fi
+}
+status() {
+  printf 'active mode: %s\n' "$(read_state)"
+  printf 'RAM: '; if have free; then free -h | awk '/^Mem:/ {print $3 " used / " $2 " total"}'; else printf 'unavailable\n'; fi
+  for svc in docker ollama tor auditd; do if have systemctl && systemctl is-active --quiet "$svc" 2>/dev/null; then printf '%s: active\n' "$svc"; else printf '%s: inactive/unavailable\n' "$svc"; fi; done
+  printf 'active Distrobox containers:\n'
+  if have distrobox; then distrobox list 2>/dev/null | sed -n '1,80p' || true; else printf 'distrobox: unavailable\n'; fi
+}
+usage() { printf 'Usage: %s {dev|ai|red|blue|lite|status} [--spoof-mac]\n' "$0"; }
+main() { local mode=${1:-}; [ "$#" -gt 0 ] && shift || true; case "$mode" in dev) mode_dev;; ai) mode_ai;; red) mode_red "$@";; blue) mode_blue;; lite) [ "$#" -eq 0 ] || die 'lite accepts no options'; mode_lite;; status) [ "$#" -eq 0 ] || die 'status accepts no options'; status;; -h|--help|'') usage;; *) usage >&2; exit 2;; esac; }
+main "$@"

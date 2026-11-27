@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+IFS=$'\n\t'
+
+RED=prof-red
+BLUE=prof-blue
+EXPORT_DIR=${PROF_EXPORT_DIR:-$HOME/.local/bin}
+log() { printf '[prof-subsystem] %s\n' "$*"; }
+warn() { printf '[prof-subsystem] warning: %s\n' "$*" >&2; }
+die() { warn "$*"; exit 1; }
+have() { command -v "$1" >/dev/null 2>&1; }
+need_runtime() {
+  have distrobox || die 'distrobox is required'
+  have podman || have docker || die 'podman or docker is required'
+}
+container_exists() {
+  distrobox list --no-color 2>/dev/null | grep -Eq "(^|[[:space:]|])$1([[:space:]|]|$)"
+}
+enter_user() { distrobox enter --name "$1" -- bash -lc "$2"; }
+enter_root() { distrobox enter --root --name "$1" -- bash -lc "$2"; }
+container_os() { enter_user "$1" 'source /etc/os-release; printf "%s\n" "${ID:-unknown}"' 2>/dev/null | tail -n1; }
+ensure_container() {
+  local name=$1 image=$2 expected_os=$3 actual_os
+  if container_exists "$name"; then
+    actual_os=$(container_os "$name")
+    [[ "$actual_os" == "$expected_os" ]] || die "$name already exists as '${actual_os:-unknown}'; run prof-subsystem reset-red and retry to switch backend"
+    log "$name already exists with expected image family $expected_os"
+  else
+    distrobox create --name "$name" --image "$image" --yes
+  fi
+}
+install_apt_tools() {
+  local name=$1; shift
+  local package command='apt-get install -y --no-install-recommends'
+  local -a available=()
+  enter_root "$name" 'apt-get update'
+  for package in "$@"; do
+    if enter_root "$name" "apt-cache policy '$package' | grep -qE 'Candidate: [^()]'" >/dev/null 2>&1; then
+      available+=("$package")
+    else
+      warn "package unavailable in $name; skipping: $package"
+    fi
+  done
+  ((${#available[@]})) || die "no requested packages are available in $name"
+  for package in "${available[@]}"; do printf -v quoted '%q' "$package"; command+=" $quoted"; done
+  enter_root "$name" "export DEBIAN_FRONTEND=noninteractive; $command"
+}
+export_bins() {
+  local name=$1; shift
+  local bin
+  mkdir -p "$EXPORT_DIR"
+  for bin in "$@"; do
+    enter_user "$name" "if command -v '$bin' >/dev/null 2>&1; then distrobox-export --bin \"\$(command -v '$bin')\" --export-path '$EXPORT_DIR' >/dev/null 2>&1; else printf '[prof-subsystem] tool not found, not exported: %s\\n' '$bin'; fi" || warn "could not export $bin from $name"
+  done
+}
+init_red() {
+  need_runtime
+  ensure_container "$RED" docker.io/kalilinux/kali-rolling:latest kali
+  install_apt_tools "$RED" nmap ffuf nuclei sqlmap metasploit-framework netexec responder seclists macchanger
+  export_bins "$RED" nmap ffuf nuclei sqlmap msfconsole netexec responder macchanger
+  log "$RED Kali subsystem initialized; tools exported to $EXPORT_DIR"
+}
+init_blackarch() {
+  need_runtime
+  ensure_container "$RED" docker.io/library/archlinux:latest arch
+  enter_root "$RED" 'set -Eeuo pipefail; pacman -Sy --noconfirm --needed ca-certificates curl; curl --proto "=https" --tlsv1.2 -fsSL --retry 3 https://blackarch.org/strap.sh -o /tmp/blackarch-strap.sh; chmod 0755 /tmp/blackarch-strap.sh; /tmp/blackarch-strap.sh; pacman -Syu --noconfirm --needed nmap ffuf sqlmap metasploit netexec responder seclists macchanger; rm -f /tmp/blackarch-strap.sh'
+  export_bins "$RED" nmap ffuf sqlmap msfconsole netexec responder macchanger
+  log "$RED BlackArch subsystem initialized; tools exported to $EXPORT_DIR"
+}
+write_cyberchef_helper() {
+  mkdir -p "$EXPORT_DIR"
+  cat >"$EXPORT_DIR/cyberchef-local" <<'EOF'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+if command -v podman >/dev/null 2>&1; then engine=$(command -v podman)
+elif command -v docker >/dev/null 2>&1; then engine=$(command -v docker)
+else echo 'podman or docker is required' >&2; exit 1; fi
+name=prof-cyberchef
+if "$engine" ps -a --format '{{.Names}}' | grep -qx "$name"; then
+  if ! "$engine" ps --format '{{.Names}}' | grep -qx "$name"; then "$engine" start "$name" >/dev/null; fi
+else
+  "$engine" run -d --name "$name" --restart unless-stopped \
+    -p 127.0.0.1:8088:80 ghcr.io/gchq/cyberchef:latest >/dev/null
+fi
+printf 'CyberChef is available at http://127.0.0.1:8088\n'
+EOF
+  chmod 0755 "$EXPORT_DIR/cyberchef-local"
+}
+init_blue() {
+  need_runtime
+  ensure_container "$BLUE" docker.io/library/ubuntu:24.04 ubuntu
+  install_apt_tools "$BLUE" tshark wireshark-qt zeek suricata yara lynis python3-volatility3
+  if ! enter_root "$BLUE" 'command -v vol >/dev/null 2>&1'; then
+    enter_root "$BLUE" 'apt-get install -y --no-install-recommends python3 python3-venv python3-pip; python3 -m pip install --break-system-packages volatility3'
+  fi
+  export_bins "$BLUE" tshark wireshark suricata yara lynis vol
+  write_cyberchef_helper
+  log "$BLUE initialized; CyberChef starts on demand and binds only to 127.0.0.1:8088"
+}
+shell_subsystem() {
+  local name=$1
+  need_runtime
+  container_exists "$name" || die "$name is not initialized"
+  exec distrobox enter --name "$name"
+}
+confirm_delete() {
+  local name=$1 answer
+  printf 'This permanently deletes only container %s and its container data.\n' "$name" >&2
+  read -r -p "Type the container name to confirm: " answer
+  [[ "$answer" == "$name" ]]
+}
+reset_subsystem() {
+  local name=$1
+  need_runtime
+  container_exists "$name" || { log "$name does not exist"; return 0; }
+  confirm_delete "$name" || die 'reset cancelled'
+  distrobox rm --name "$name" --force
+  log "removed $name"
+}
+status() {
+  need_runtime
+  printf 'PROF security subsystems:\n'
+  distrobox list --no-color 2>/dev/null || true
+  printf 'exported tools (%s):\n' "$EXPORT_DIR"
+  if [[ -d "$EXPORT_DIR" ]]; then find "$EXPORT_DIR" -maxdepth 1 \( -type f -o -type l \) -printf '%f\n' | sort; else printf '(none)\n'; fi
+}
+usage() { printf 'Usage: %s {init-red|init-blackarch|init-blue|shell red|shell blue|reset-red|reset-blue|status}\n' "$0"; }
+main() {
+  local cmd=${1:-}
+  shift || true
+  case "$cmd" in
+    init-red) (($# == 0)) || die 'init-red accepts no options'; init_red ;;
+    init-blackarch) (($# == 0)) || die 'init-blackarch accepts no options'; init_blackarch ;;
+    init-blue) (($# == 0)) || die 'init-blue accepts no options'; init_blue ;;
+    shell) (($# == 1)) || die 'use shell red|blue'; case "$1" in red) shell_subsystem "$RED" ;; blue) shell_subsystem "$BLUE" ;; *) die 'shell target must be red or blue' ;; esac ;;
+    reset-red) (($# == 0)) || die 'reset-red accepts no options'; reset_subsystem "$RED" ;;
+    reset-blue) (($# == 0)) || die 'reset-blue accepts no options'; reset_subsystem "$BLUE" ;;
+    status) (($# == 0)) || die 'status accepts no options'; status ;;
+    -h|--help|'') usage ;;
+    *) usage >&2; exit 2 ;;
+  esac
+}
+main "$@"

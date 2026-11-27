@@ -1,0 +1,11 @@
+[Theme]
+name=prof-glass
+
+[Wallpapers]
+usersWallpapers=wallpaper-dark.png
+
+[Colors]
+ColorScheme=ProfGlassDark
+
+[General]
+fixedPanelIcons=false

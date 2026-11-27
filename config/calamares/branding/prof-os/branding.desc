@@ -1,0 +1,35 @@
+---
+componentName: prof-os
+welcomeStyleCalamares: true
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: 1000px,650px
+windowPlacement: center
+sidebar: widget
+navigation: widget
+strings:
+  productName: PROF OS
+  shortProductName: PROF
+  version: "2.0"
+  shortVersion: v2
+  versionedName: PROF OS v2
+  shortVersionedName: PROF OS v2
+  bootloaderEntryName: PROF OS
+  productUrl: https://github.com/TheSeifDev/prof-os
+  supportUrl: https://github.com/TheSeifDev/prof-os/issues
+images:
+  productBanner: banner.png
+  productIcon: logo.png
+  productLogo: logo.png
+  productWelcome: banner.png
+style:
+  SidebarBackground: "#0B0E14"
+  SidebarText: "#94A3B8"
+  SidebarTextCurrent: "#F1F5F9"
+  SidebarBackgroundCurrent: "#12161F"
+slideshow: show.qml
+slideshowAPI: 2
+uploadServer:
+  type: none
+  url: ""
+  sizeLimit: -1

@@ -1,0 +1,17 @@
+# PROF OS package policy
+# Keep the base system free of snapd while allowing the package manager to
+# resolve explicitly requested packages from higher-priority repositories.
+Package: snapd
+Pin: version *
+Pin-Priority: -10
+
+# Prefer the distribution-independent Mozilla Firefox packages over Ubuntu's
+# transitional/snap-integrated firefox packages.
+Package: firefox firefox-* firefox-locale-*
+Pin: release o=Ubuntu
+Pin-Priority: -1
+
+# Mozilla's signed APT repository is the authoritative source for Firefox.
+Package: firefox firefox-* firefox-locale-*
+Pin: origin packages.mozilla.org
+Pin-Priority: 1000

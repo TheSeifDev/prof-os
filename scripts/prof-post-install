@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+IFS=$'\n\t'
+
+log() { printf '[prof-post-install] %s\n' "$*"; }
+warn() { printf '[prof-post-install] warning: %s\n' "$*" >&2; }
+[[ $(id -u) -eq 0 ]] || { warn 'must run as root in the installed system'; exit 1; }
+installed_user=${2:-${1:-}}
+if [[ ${1:-} == --installed-user ]]; then installed_user=${2:-}; fi
+[[ -n "$installed_user" ]] || { warn 'Calamares must pass the newly created username'; exit 1; }
+
+# Calamares invokes this hook after the new system has been unpacked and users created.
+rm -f /etc/sddm.conf.d/10-prof-live.conf /etc/sudoers.d/90-prof-live
+if [[ -x /usr/sbin/visudo ]]; then visudo -c >/dev/null; fi
+
+# Remove only the named live account; never touch the account created by the users module.
+if [[ "$installed_user" != prof ]] && getent passwd prof >/dev/null; then
+  home=$(getent passwd prof | cut -d: -f6)
+  if [[ "$home" == /home/prof ]]; then
+    userdel --remove prof || warn 'could not remove the live-session account prof'
+  else
+    warn "refusing to remove prof account with unexpected home: ${home}"
+  fi
+fi
+
+export DEBIAN_FRONTEND=noninteractive
+if command -v apt-get >/dev/null 2>&1; then
+  apt-get purge -y calamares casper >/dev/null 2>&1 || warn 'some live-session packages could not be purged'
+fi
+if command -v systemctl >/dev/null 2>&1; then
+  systemctl disable docker.service ollama.service >/dev/null 2>&1 || true
+  systemctl enable NetworkManager.service sddm.service >/dev/null 2>&1 || true
+fi
+if command -v update-initramfs >/dev/null 2>&1; then update-initramfs -u -k all; fi
+if command -v update-grub >/dev/null 2>&1; then update-grub; fi
+if command -v fc-cache >/dev/null 2>&1; then fc-cache -f >/dev/null 2>&1 || true; fi
+rm -f /usr/local/sbin/prof-post-install
+log 'installed-system cleanup complete'

@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+IFS=$'\n\t'
+
+SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+MODE="$SCRIPT_DIR/prof-mode"
+SUBSYSTEM="$SCRIPT_DIR/prof-subsystem"
+log() { printf '[prof-hub] %s\n' "$*"; }
+warn() { printf '[prof-hub] warning: %s\n' "$*" >&2; }
+have() { command -v "$1" >/dev/null 2>&1; }
+root_cmd() {
+  if [[ $(id -u) -eq 0 ]]; then command "$@"
+  elif have sudo; then sudo "$@"
+  else warn "sudo is required for $*"; return 1; fi
+}
+apt_install() {
+  local -a packages=("$@")
+  have apt-get || { warn 'apt-get unavailable'; return 1; }
+  root_cmd apt-get update
+  root_cmd env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${packages[@]}"
+}
+install_rust_toolchain() {
+  if ! have cargo; then
+    apt_install build-essential pkg-config libssl-dev curl ca-certificates || return
+    local installer
+    installer=$(mktemp)
+    curl --proto '=https' --tlsv1.2 -fsSL --retry 3 https://sh.rustup.rs -o "$installer"
+    sh "$installer" -y --profile minimal
+    rm -f "$installer"
+  fi
+  export PATH="$HOME/.cargo/bin:$PATH"
+  [[ -x "$HOME/.cargo/bin/cargo" ]] || have cargo
+}
+install_dev() {
+  apt_install build-essential git curl ca-certificates golang-go postgresql sqlite3 \
+    python3 python3-venv python3-pip pipx zsh kitty tmux eza bat ripgrep fd-find fzf || return
+  local setup
+  setup=$(mktemp)
+  curl --proto '=https' --tlsv1.2 -fsSL --retry 3 https://deb.nodesource.com/setup_24.x -o "$setup"
+  root_cmd bash "$setup"
+  rm -f "$setup"
+  apt_install nodejs
+  if have corepack; then
+    root_cmd corepack enable
+    corepack prepare pnpm@latest --activate
+  elif have npm; then
+    root_cmd npm install --global pnpm
+  else
+    warn 'Node.js installed without npm/corepack; pnpm was not installed'
+  fi
+  install_rust_toolchain || warn 'Rust toolchain installation failed'
+
+  local keyring
+  keyring=$(mktemp)
+  if curl --proto '=https' --tlsv1.2 -fsSL --retry 3 https://dbeaver.io/debs/dbeaver.gpg.key | gpg --dearmor >"$keyring"; then
+    root_cmd install -d -m 0755 /etc/apt/keyrings
+    root_cmd install -m 0644 "$keyring" /etc/apt/keyrings/dbeaver.gpg
+    printf 'deb [signed-by=/etc/apt/keyrings/dbeaver.gpg] https://dbeaver.io/debs/dbeaver-ce /\n' |
+      root_cmd tee /etc/apt/sources.list.d/dbeaver.list >/dev/null
+    apt_install dbeaver-ce || warn 'DBeaver package installation failed; install it from the official DBeaver site later'
+  else
+    warn 'could not retrieve DBeaver repository key; skipping DBeaver'
+  fi
+  rm -f "$keyring"
+  log 'developer stack installation completed'
+}
+install_ai() {
+  apt_install curl ca-certificates python3 python3-pip python3-venv || return
+  if ! have ollama; then
+    local installer
+    installer=$(mktemp)
+    curl --proto '=https' --tlsv1.2 -fsSL --retry 3 https://ollama.com/install.sh -o "$installer"
+    sh "$installer"
+    rm -f "$installer"
+  fi
+  if have systemctl; then root_cmd systemctl enable --now ollama || warn 'could not enable ollama'; fi
+  local model='qwen2.5-coder:3b'
+  if have whiptail && whiptail --yesno 'Use the larger qwen2.5-coder:7b model? It needs more RAM.' 10 70; then
+    model='qwen2.5-coder:7b'
+  fi
+  if have ollama; then ollama pull "$model" || warn "model pull failed; run ollama pull $model later"
+  else warn "ollama unavailable; pull $model later"; fi
+  if have code; then code --install-extension Continue.continue || warn 'Continue extension install failed'
+  else warn 'VS Code code CLI unavailable; install Continue from VS Code manually'; fi
+  if ! have aichat; then
+    if install_rust_toolchain; then
+      "$HOME/.cargo/bin/cargo" install --locked aichat || warn 'aichat installation failed'
+    else
+      warn 'could not install Rust/Cargo, which is required to build aichat'
+    fi
+  fi
+  log 'AI/LLM stack installation completed'
+}
+install_hardware() {
+  apt_install python3-pip python3-venv pipx esptool kicad curl ca-certificates || return
+  if ! have pio; then pipx install platformio || warn 'PlatformIO installation failed'; fi
+  if ! have arduino-cli; then
+    local installer
+    installer=$(mktemp)
+    curl --proto '=https' --tlsv1.2 -fsSL --retry 3 \
+      https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh -o "$installer"
+    sh "$installer" -s -- -b "$HOME/.local/bin" || warn 'Arduino CLI installation failed'
+    rm -f "$installer"
+  fi
+  log 'hardware/embedded stack installation completed'
+}
+install_brave() {
+  apt_install curl ca-certificates
+  local package
+  package=$(mktemp --suffix=.deb)
+  curl --proto '=https' --tlsv1.2 -fL --retry 3 \
+    https://brave-browser-apt-release.s3.brave.com/brave-browser_amd64.deb -o "$package"
+  root_cmd apt-get install -y "$package"
+  rm -f "$package"
+  log 'Brave Browser installed from the official .deb package'
+}
+menu() {
+  have whiptail || { warn 'whiptail is required (install it with your package manager)'; exit 1; }
+  while true; do
+    local choice
+    choice=$(whiptail --title 'PROF OS' --menu 'Choose an operation' 24 82 12 \
+      devstack 'Install developer stack' dev 'Switch to developer mode' \
+      ai 'Install AI / LLM stack' hardware 'Install hardware / embedded stack' \
+      red 'Initialize Kali red subsystem' blackarch 'Initialize BlackArch subsystem' \
+      blue 'Initialize blue subsystem' brave 'Install Brave official package' \
+      switch 'Switch active mode' diagnostics 'Show diagnostics' \
+      3>&1 1>&2 2>&3) || break
+    case "$choice" in
+      devstack) install_dev ;;
+      dev) "$MODE" dev ;;
+      ai) install_ai ;;
+      hardware) install_hardware ;;
+      red) "$SUBSYSTEM" init-red ;;
+      blackarch) "$SUBSYSTEM" init-blackarch ;;
+      blue) "$SUBSYSTEM" init-blue ;;
+      brave) install_brave ;;
+      switch) switch_mode ;;
+      diagnostics) diagnostics ;;
+    esac
+  done
+}
+switch_mode() {
+  local choice
+  choice=$(whiptail --title 'Switch mode' --menu 'Select mode' 12 50 5 \
+    dev 'Developer' ai 'AI' red 'Red' blue 'Blue' lite 'Lite (toggle Plasma)' \
+    3>&1 1>&2 2>&3) || return 0
+  "$MODE" "$choice"
+}
+diagnostics() { "$MODE" status; printf '\n'; "$SUBSYSTEM" status; }
+case "${1:-}" in
+  --help|-h) printf 'Usage: %s\n' "$0" ;;
+  '') menu ;;
+  *) warn 'prof-hub does not accept command-line options'; exit 2 ;;
+esac
