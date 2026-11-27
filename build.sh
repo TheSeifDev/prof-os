@@ -148,6 +148,15 @@ root install -m 0755 "$ROOT_DIR/scripts/prof-post-install" "$CHROOT_DIR/usr/loca
 root install -m 0755 "$ROOT_DIR/scripts/chroot-setup.sh" "$CHROOT_DIR/root/chroot-setup.sh"
 root cp -a "$ROOT_DIR/assets/generated/." "$CHROOT_DIR/root/prof-build-assets/"
 root cp -a "$ROOT_DIR/assets/generated/wallpaper-dark.png" "$CHROOT_DIR/usr/share/backgrounds/prof-os/wallpaper-dark.png"
+root cp -a "$ROOT_DIR/assets/generated/wallpaper-waves.png" "$CHROOT_DIR/usr/share/backgrounds/prof-os/wallpaper-waves.png"
+# Inter is the PROF OS UI typeface (closest open match to the Windows 11 Segoe look).
+root install -d "$CHROOT_DIR/usr/share/fonts/truetype/inter"
+root install -m 0644 "$ROOT_DIR"/assets/fonts/Inter/*.ttf "$CHROOT_DIR/usr/share/fonts/truetype/inter/"
+root chroot "$CHROOT_DIR" fc-cache -f /usr/share/fonts/truetype/inter >/dev/null 2>&1 || true
+# Windows 11-style Start menu applet used by the centered taskbar.
+root rm -rf -- "$CHROOT_DIR/usr/share/plasma/plasmoids/org.profos.start"
+root install -d "$CHROOT_DIR/usr/share/plasma/plasmoids"
+root cp -a "$ROOT_DIR/config/plasma/plasmoids/org.profos.start" "$CHROOT_DIR/usr/share/plasma/plasmoids/org.profos.start"
 root cp -a "$ROOT_DIR/assets/generated/logo.png" "$CHROOT_DIR/usr/share/icons/hicolor/512x512/apps/prof-os.png"
 root cp -a "$ROOT_DIR/assets/generated/banner.png" "$CHROOT_DIR/etc/calamares/branding/prof-os/banner.png"
 root cp -a "$ROOT_DIR/assets/generated/logo.png" "$CHROOT_DIR/etc/calamares/branding/prof-os/logo.png"
@@ -194,11 +203,13 @@ if [[ -d "$CHROOT_DIR/home/prof" ]]; then
     root install -D -m 0644 "$ROOT_DIR/config/skel/$rel" "$CHROOT_DIR/home/prof/$rel"
     root chown --reference="$CHROOT_DIR/home/prof/.config" "$CHROOT_DIR/home/prof/$rel"
   done
+  # A stale applet layout would keep the previous dock instead of the new default taskbar.
+  root rm -f -- "$CHROOT_DIR/home/prof/.config/plasma-org.kde.plasma.desktop-appletsrc"
   root chown -R --reference="$CHROOT_DIR/home/prof/.config" \
     "$CHROOT_DIR/home/prof/.config/Kvantum" "$CHROOT_DIR/home/prof/.local/share/color-schemes" 2>/dev/null || true
 fi
 
-log 'installing PROF OS centered dock and two-line top time capsule layout'
+log 'installing PROF OS Windows 11-style centered taskbar layout'
 root install -D -m 0644 \
   "$ROOT_DIR/config/plasma/layout-templates/org.kde.plasma.desktop.defaultPanel/contents/layout.js" \
   "$CHROOT_DIR/usr/share/plasma/layout-templates/org.kde.plasma.desktop.defaultPanel/contents/layout.js"

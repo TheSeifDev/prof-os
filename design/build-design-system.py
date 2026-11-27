@@ -389,6 +389,39 @@ def _frame(prefix: str, x0: float, y0: float, radius: float, fill: str, fill_opa
     return "".join(out)
 
 
+def _task_frame(prefix: str, x0: float, y0: float, tile_opacity: float, pill: str | None,
+                pill_opacity: float, inset: int) -> str:
+    """9-slice task button: rounded tile plus a bottom pill whose length = width - 2*inset.
+
+    The bottom corners are `inset` px wide, so only the stretchable bottom edge carries the
+    pill — giving a short centered indicator like the Windows 11 taskbar.
+    """
+    R, CW, CH, M, PH = 6, inset, 8, 4, 3
+    W, H = 2 * CW + M, 2 * CH + M
+    white = "#FFFFFF"
+    def tile(x, y, w, h):
+        return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="{white}" fill-opacity="{tile_opacity}"/>'
+    def corner_path(cx, cy, dx, dy):
+        sweep = 1 if dx * dy > 0 else 0
+        return (f'<path d="M{cx},{cy + dy * CH} L{cx},{cy + dy * R} A{R},{R} 0 0 {sweep} {cx + dx * R},{cy} '
+                f'L{cx + dx * CW},{cy} L{cx + dx * CW},{cy + dy * CH} Z" fill="{white}" fill-opacity="{tile_opacity}"/>')
+    out = []
+    out.append(f'<g id="{prefix}topleft">{corner_path(x0, y0, 1, 1)}</g>')
+    out.append(f'<g id="{prefix}topright">{corner_path(x0 + W, y0, -1, 1)}</g>')
+    out.append(f'<g id="{prefix}bottomleft">{corner_path(x0, y0 + H, 1, -1)}</g>')
+    out.append(f'<g id="{prefix}bottomright">{corner_path(x0 + W, y0 + H, -1, -1)}</g>')
+    out.append(f'<g id="{prefix}top">{tile(x0 + CW, y0, M, CH)}</g>')
+    bottom = tile(x0 + CW, y0 + CH + M, M, CH)
+    if pill:
+        bottom += (f'<rect x="{x0 + CW}" y="{y0 + H - PH - 2}" width="{M}" height="{PH}" '
+                   f'fill="{pill}" fill-opacity="{pill_opacity}"/>')
+    out.append(f'<g id="{prefix}bottom">{bottom}</g>')
+    out.append(f'<g id="{prefix}left">{tile(x0, y0 + CH, CW, M)}</g>')
+    out.append(f'<g id="{prefix}right">{tile(x0 + CW + M, y0 + CH, CW, M)}</g>')
+    out.append(f'<g id="{prefix}center">{tile(x0 + CW, y0 + CH, M, M)}</g>')
+    return "".join(out)
+
+
 def _hints(prefix: str, x0: float, y0: float, top: int, bottom: int, left: int, right: int) -> str:
     return (
         f'<rect id="{prefix}hint-top-margin" x="{x0}" y="{y0}" width="4" height="{top}" fill="none"/>'
@@ -422,25 +455,32 @@ def build_plasma_theme(out: Path) -> list[str]:
         body += _hints("", 200, 0, *margins)
         return _svg_doc(260, 100, body, ("", "mask-"))
 
-    # Floating dock + top capsule, popups (Kickoff, tray), and tooltips.
-    files["widgets/panel-background.svg"] = glass(16, 0.80, (6, 6, 10, 10))
-    files["dialogs/background.svg"] = glass(14, 0.94, (10, 10, 10, 10))
+    # Full-width Windows 11-style taskbar (edges touching the screen are hidden by Plasma),
+    # popups (start menu, tray), and tooltips.
+    files["widgets/panel-background.svg"] = glass(8, 0.86, (4, 4, 6, 6))
+    files["dialogs/background.svg"] = glass(12, 0.95, (12, 12, 12, 12))
     files["widgets/tooltip.svg"] = glass(10, 0.96, (8, 8, 10, 10))
 
-    # Task manager buttons: quiet at rest, accent-tinted when focused.
+    # Task manager buttons, Windows 11 style: a soft rounded tile on hover/focus and a short
+    # pill indicator at the bottom (grey = running, cyan and wider = focused).
     states = [
-        ("normal-", white, 0.0, None),
-        ("hover-", white, 0.07, (white, 0.10)),
-        ("focus-", hex6(a["primary"]), 0.16, (hex6(a["primary"]), 0.55)),
-        ("attention-", hex6(st["warning"]), 0.20, (hex6(st["warning"]), 0.55)),
-        ("minimized-", white, 0.03, None),
+        # prefix, tile opacity, pill color, pill opacity, pill inset (each side)
+        ("hover-", 0.07, None, 0.0, 20),
+        ("launcher-hover-", 0.07, None, 0.0, 20),
+        ("normal-", 0.0, "#9AA6B8", 0.85, 21),
+        ("normal-hover-", 0.07, "#9AA6B8", 0.95, 21),
+        ("focus-", 0.10, hex6(a["primary"]), 1.0, 16),
+        ("focus-hover-", 0.13, hex6(a["primary"]), 1.0, 16),
+        ("minimized-", 0.0, "#6B7587", 0.8, 21),
+        ("minimized-hover-", 0.07, "#6B7587", 0.9, 21),
+        ("attention-", 0.10, hex6(st["warning"]), 1.0, 16),
+        ("attention-hover-", 0.13, hex6(st["warning"]), 1.0, 16),
     ]
     body = ""
-    for i, (prefix, color, opacity, edge) in enumerate(states):
-        body += _frame(prefix, 0, i * 40, 10, color, opacity, edge, None)
-        body += _hints(prefix, 60, i * 40, 4, 4, 4, 4)
-    files["widgets/tasks.svg"] = _svg_doc(100, 40 * len(states), body, ("",) + tuple(p for p, *_ in states))
-
+    for i, (prefix, tile, pill, pill_op, inset) in enumerate(states):
+        body += _task_frame(prefix, 0, i * 60, tile, pill, pill_op, inset)
+        body += _hints(prefix, 80, i * 60, 4, 6, 4, 4)
+    files["widgets/tasks.svg"] = _svg_doc(120, 60 * len(states), body, ("",) + tuple(st_[0] for st_ in states))
     # List/grid highlights (Kickoff sidebar, favorites, search results).
     body = ""
     for i, (prefix, color, opacity, edge) in enumerate([

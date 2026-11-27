@@ -101,23 +101,13 @@ def place_mark(layer: Image.Image, mark: Image.Image, cx: int, cy: int, target_w
 
 
 def make_wallpaper(mark: Image.Image) -> None:
-    size = (3840, 2160)
-    image = gradient(size)
-    glow = Image.new("RGBA", size, (0, 0, 0, 0))
-    gd = ImageDraw.Draw(glow)
-    gd.ellipse((2500, -500, 4500, 1100), fill=(56, 189, 248, 42))
-    gd.ellipse((-700, 1300, 1500, 2900), fill=(99, 102, 241, 34))
-    image = Image.alpha_composite(image, glow.filter(ImageFilter.GaussianBlur(160)))
-    overlay = Image.new("RGBA", size, (0, 0, 0, 0))
-    rounded_panel(overlay, (420, 420, 3420, 1740), 42)
-    od = ImageDraw.Draw(overlay)
-    od.line((620, 1510, 3220, 1510), fill=(255, 255, 255, 28), width=3)
-    place_mark(overlay, mark, 760, 810, 236)
-    od.text((1010, 690), "PROF OS", font=font(176, True), fill=WHITE)
-    od.text((1020, 930), "v2  /  editorial glass workspace", font=font(54), fill=MUTED)
-    od.text((620, 1570), "FOCUS  /  FLOW  /  CONTROL", font=font(38, True), fill=CYAN)
-    image = Image.alpha_composite(image, overlay)
-    image.save(OUT / "wallpaper-dark.png", "PNG", optimize=False)
+    """Windows 11-style bloom wallpaper (source art in PROF cyan/indigo), upscaled to 4K."""
+    del mark  # the wallpaper carries no logo or text
+    sources = ROOT / "source"
+    for src, name in (("wallpaper-bloom-a.png", "wallpaper-dark.png"), ("wallpaper-bloom-b.png", "wallpaper-waves.png")):
+        art = Image.open(sources / src).convert("RGB")
+        art = art.resize((3840, 2160), Image.Resampling.LANCZOS)
+        art.save(OUT / name, "PNG", optimize=False)
 
 
 def make_logo(mark: Image.Image) -> None:
@@ -158,7 +148,7 @@ def main() -> None:
     make_wallpaper(mark)
     make_logo(mark)
     make_banner(mark)
-    for name in ("wallpaper-dark.png", "logo.png", "banner.png"):
+    for name in ("wallpaper-dark.png", "wallpaper-waves.png", "logo.png", "banner.png"):
         data = (OUT / name).read_bytes()
         print(f"{name}: {len(data)} bytes, sha256={hashlib.sha256(data).hexdigest()}")
     print(f"source logo mark: {mark.width}x{mark.height} px")

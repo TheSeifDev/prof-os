@@ -1,61 +1,89 @@
-// PROF OS Plasma 5.27 desktop layout.
-// A compact floating command rail and a two-line time capsule keep the desktop spacious.
-var dock = new Panel;
-dock.location = "bottom";
-dock.height = 60;
-dock.alignment = "center";
-var dockGeometry = screenGeometry(dock.screen);
-var dockWidth = Math.min(780, Math.max(560, Math.round(dockGeometry.width * 0.58)));
-dock.minimumLength = dockWidth;
-dock.maximumLength = dockWidth;
+// PROF OS Plasma 5.27 desktop layout — Windows 11-style taskbar.
+// Full-width bottom bar: centered Start + pinned apps, system tray and clock on the right.
+var bar = new Panel;
+bar.location = "bottom";
+bar.height = 48;
+bar.alignment = "center";
+bar.hiding = "none";
 
-// Left action cluster: the supplied PROF OS mark becomes the command-center key.
-var kickoff = dock.addWidget("org.kde.plasma.kickoff");
-kickoff.currentConfigGroup = ["General"];
-kickoff.writeConfig("icon", "prof-os");
-var leftSpacer = dock.addWidget("org.kde.plasma.panelspacer");
-leftSpacer.currentConfigGroup = ["General"];
-leftSpacer.writeConfig("expanding", "false");
-dock.addWidget("org.kde.plasma.pager");
+// The left spacer is fixed to the width of the right-hand cluster so the centered
+// group (Start + pinned apps) sits on the true screen center, like Windows 11.
+var balance = bar.addWidget("org.kde.plasma.panelspacer");
+balance.currentConfigGroup = ["General"];
+balance.writeConfig("expanding", "false");
+balance.writeConfig("length", "168");
 
-// Center task rail: keep active windows visually dominant and uncluttered.
-var taskRail = dock.addWidget("org.kde.plasma.icontasks");
-taskRail.currentConfigGroup = ["General"];
-taskRail.writeConfig("launchers", "");
-var rightSpacer = dock.addWidget("org.kde.plasma.panelspacer");
-rightSpacer.currentConfigGroup = ["General"];
-rightSpacer.writeConfig("expanding", "false");
+var leftFlex = bar.addWidget("org.kde.plasma.panelspacer");
+leftFlex.currentConfigGroup = ["General"];
+leftFlex.writeConfig("expanding", "true");
 
-// Right system cluster: status stays present without competing with the task rail.
-dock.addWidget("org.kde.plasma.marginsseparator");
-dock.addWidget("org.kde.plasma.systemtray");
-dock.addWidget("org.kde.plasma.showdesktop");
+var start = bar.addWidget("org.profos.start");
+start.currentConfigGroup = ["General"];
+start.writeConfig("icon", "prof-os");
 
-var header = new Panel;
-header.location = "top";
-header.height = 54;
-header.alignment = "center";
-var headerGeometry = screenGeometry(header.screen);
-var headerWidth = Math.min(360, Math.max(260, Math.round(headerGeometry.width * 0.25)));
-header.minimumLength = headerWidth;
-header.maximumLength = headerWidth;
+var tasks = bar.addWidget("org.kde.plasma.icontasks");
+tasks.currentConfigGroup = ["General"];
+tasks.writeConfig("launchers", [
+  "applications:org.kde.dolphin.desktop",
+  "applications:firefox.desktop",
+  "applications:org.kde.konsole.desktop",
+  "applications:com.microsoft.VSCode.desktop",
+  "applications:org.kde.kate.desktop",
+  "applications:systemsettings.desktop"
+].join(","));
+tasks.writeConfig("iconSpacing", "1");
+tasks.writeConfig("indicateAudioStreams", "true");
+tasks.writeConfig("showOnlyCurrentDesktop", "false");
 
-var headerClock = header.addWidget("org.kde.plasma.digitalclock");
-headerClock.currentConfigGroup = ["Appearance"];
-headerClock.writeConfig("showDate", "true");
-headerClock.writeConfig("dateDisplayFormat", "BelowTime");
-headerClock.writeConfig("dateFormat", "custom");
-headerClock.writeConfig("customDateFormat", "ddd  ·  d MMM");
-headerClock.writeConfig("showSeconds", "false");
-headerClock.writeConfig("autoFontAndSize", "true");
+var rightFlex = bar.addWidget("org.kde.plasma.panelspacer");
+rightFlex.currentConfigGroup = ["General"];
+rightFlex.writeConfig("expanding", "true");
 
-// Branded wallpaper default (guarded so a scripting-API difference can never break the panels).
+var trayApplet = bar.addWidget("org.kde.plasma.systemtray");
+try {
+  var trayId = trayApplet.readConfig("SystrayContainmentId");
+  if (trayId) {
+    var tray = desktopById(trayId);
+    tray.currentConfigGroup = ["General"];
+    tray.writeConfig("shownItems", [
+      "org.kde.plasma.networkmanagement",
+      "org.kde.plasma.volume",
+      "org.kde.plasma.battery"
+    ].join(","));
+    tray.writeConfig("hiddenItems", [
+      "org.kde.plasma.keyboardlayout",
+      "org.kde.plasma.clipboard",
+      "org.kde.plasma.devicenotifier",
+      "org.kde.plasma.manage-inputmethod",
+      "org.kde.kscreen",
+      "org.kde.plasma.mediacontroller",
+      "org.kde.plasma.keyboardindicator",
+      "org.kde.kdeconnect",
+      "org.kde.plasma.printmanager",
+      "org.kde.plasma.vault"
+    ].join(","));
+  }
+} catch (error) {
+  // Keep tray defaults if the containment cannot be scripted.
+}
+
+var clock = bar.addWidget("org.kde.plasma.digitalclock");
+clock.currentConfigGroup = ["Appearance"];
+clock.writeConfig("showDate", "true");
+clock.writeConfig("dateDisplayFormat", "BelowTime");
+clock.writeConfig("dateFormat", "custom");
+clock.writeConfig("customDateFormat", "d/M/yyyy");
+clock.writeConfig("showSeconds", "0");
+clock.writeConfig("autoFontAndSize", "true");
+
+// Windows 11-style wallpaper default (guarded so a scripting difference never breaks the bar).
 try {
   var desktopList = desktopsForActivity(currentActivity());
   for (var di = 0; di < desktopList.length; di++) {
     desktopList[di].wallpaperPlugin = "org.kde.image";
     desktopList[di].currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
     desktopList[di].writeConfig("Image", "file:///usr/share/backgrounds/prof-os/wallpaper-dark.png");
+    desktopList[di].writeConfig("FillMode", "2");
   }
 } catch (error) {
   // Keep the system wallpaper if desktop scripting is unavailable in this context.

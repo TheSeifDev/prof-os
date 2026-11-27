@@ -1,0 +1,18 @@
+{
+    "KPlugin": {
+        "Authors": [{ "Name": "PROF OS" }],
+        "Category": "Application Launchers",
+        "Description": "Centered Windows 11-style start menu for PROF OS",
+        "EnabledByDefault": true,
+        "Icon": "prof-os",
+        "Id": "org.profos.start",
+        "License": "GPL-2.0+",
+        "Name": "PROF Start",
+        "ServiceTypes": ["Plasma/Applet"],
+        "Version": "1.0"
+    },
+    "X-Plasma-API": "declarativeappletscript",
+    "X-Plasma-MainScript": "ui/main.qml",
+    "X-Plasma-Provides": ["org.kde.plasma.launchermenu"],
+    "X-Plasma-RequiredExtensions": ["LaunchApp"]
+}

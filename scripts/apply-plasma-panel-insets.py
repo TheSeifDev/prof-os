@@ -23,9 +23,9 @@ block = '''    // PROF OS panel insets: move the native PanelView itself, not ju
             return;
         }
         if (containment.location === PlasmaCore.Types.BottomEdge) {
-            panel.distance = 18;
+            panel.distance = 0;
         } else if (containment.location === PlasmaCore.Types.TopEdge) {
-            panel.distance = 12;
+            panel.distance = 0;
         }
     }
     Component.onCompleted: applyProfPanelInsets()
@@ -42,4 +42,4 @@ else:
     source = source[:end] + block + source[end:]
 source = source.replace(containment_hook, "        applyProfPanelInsets();\n" + containment_hook, 1)
 panel_qml.write_text(source, encoding="utf-8")
-print("Applied PROF OS panel insets: 18px bottom, 12px top")
+print("Applied PROF OS panel insets: flush Windows 11-style taskbar")

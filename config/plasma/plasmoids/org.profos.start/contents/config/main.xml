@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+    <kcfgfile name=""/>
+    <group name="General">
+        <entry name="icon" type="String">
+            <default>prof-os</default>
+        </entry>
+        <entry name="favorites" type="StringList">
+            <label>Pinned applications shown in the start menu.</label>
+            <default>firefox.desktop,org.kde.dolphin.desktop,org.kde.konsole.desktop,com.microsoft.VSCode.desktop,org.kde.kate.desktop,systemsettings.desktop,prof-hub.desktop,kitty.desktop,org.kde.systemmonitor.desktop,firefox-pentest.desktop,gparted.desktop,calamares.desktop</default>
+        </entry>
+        <entry name="favoritesPortedToKAstats" type="Bool">
+            <default>false</default>
+        </entry>
+    </group>
+</kcfg>
