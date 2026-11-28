@@ -105,7 +105,7 @@ install_required \
   zsh kitty whiptail tmux eza bat ripgrep fd-find fzf \
   podman distrobox docker.io \
   usbutils minicom picocom iproute2 procps \
-  fonts-montserrat fonts-dejavu-core fonts-noto-core \
+  fonts-ubuntu fonts-montserrat fonts-dejavu-core fonts-noto-core bash-completion \
   dosfstools e2fsprogs ntfs-3g parted gparted efibootmgr \
   policykit-1 polkitd xdg-utils xdg-user-dirs
 
@@ -181,9 +181,9 @@ for group in plugdev dialout docker netdev video audio adm; do
   getent group "$group" >/dev/null || groupadd --system "$group"
 done
 if ! id prof >/dev/null 2>&1; then
-  useradd --create-home --shell /usr/bin/zsh --groups sudo,adm,cdrom,plugdev,dialout,docker,netdev,video,audio prof
+  useradd --create-home --shell /bin/bash --groups sudo,adm,cdrom,plugdev,dialout,docker,netdev,video,audio prof
 else
-  usermod --shell /usr/bin/zsh --groups sudo,adm,cdrom,plugdev,dialout,docker,netdev,video,audio prof
+  usermod --shell /bin/bash --groups sudo,adm,cdrom,plugdev,dialout,docker,netdev,video,audio prof
 fi
 printf 'prof:prof\n' | chpasswd
 install -d -m 0750 /etc/sudoers.d

@@ -40,6 +40,7 @@ else:
     next_index = source.index(next_property)
     end = source.rfind("\n", 0, next_index) + 1
     source = source[:end] + block + source[end:]
+source = source.replace("        applyProfPanelInsets();\n", "")
 source = source.replace(containment_hook, "        applyProfPanelInsets();\n" + containment_hook, 1)
 panel_qml.write_text(source, encoding="utf-8")
 print("Applied PROF OS panel insets: flush Windows 11-style taskbar")

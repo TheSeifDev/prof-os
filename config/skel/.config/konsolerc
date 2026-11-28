@@ -1,0 +1,21 @@
+[Desktop Entry]
+DefaultProfile=Ubuntu.profile
+
+[MainWindow]
+MenuBar=Disabled
+ToolBarsMovable=Disabled
+
+[KonsoleWindow]
+ShowMenuBarByDefault=false
+ShowWindowTitleOnTitleBar=true
+
+[TabBar]
+ExpandTabWidth=true
+NewTabButton=false
+TabBarVisibility=1
+
+[MainWindow][Toolbar mainToolBar]
+Hidden=true
+
+[MainWindow][Toolbar sessionToolbar]
+Hidden=true

@@ -5,6 +5,7 @@
 */
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
+import QtQuick.Window 2.15
 import QtQml 2.15
 import org.kde.plasma.plasmoid 2.0
 import org.kde.plasma.core 2.0 as PlasmaCore
@@ -152,7 +153,8 @@ Item {
     Plasmoid.fullRepresentation: Item {
         id: menu
         readonly property int menuWidth: Math.round(640 * root.px)
-        readonly property int menuHeight: Math.round(700 * root.px)
+        readonly property int bottomGap: Math.round(12 * root.px)
+        readonly property int menuHeight: Math.round(700 * root.px) + bottomGap
         Layout.minimumWidth: menuWidth
         Layout.preferredWidth: menuWidth
         Layout.maximumWidth: menuWidth
@@ -161,10 +163,33 @@ Item {
         Layout.maximumHeight: menuHeight
         focus: true
 
+        // Keep the native AppletPopup (Meta key, focus and dismissal), but draw our
+        // own card so the transparent bottom strip leaves real wallpaper above the bar.
+        function configurePopup() {
+            if (menu.Window.window && "backgroundHints" in menu.Window.window) {
+                menu.Window.window.backgroundHints = PlasmaCore.Dialog.NoBackground;
+            }
+        }
+        Timer {
+            id: popupSetup
+            interval: 0
+            onTriggered: menu.configurePopup()
+        }
+        Component.onCompleted: popupSetup.start()
+        Rectangle {
+            anchors.fill: parent
+            anchors.bottomMargin: menu.bottomGap
+            radius: 12 * root.px
+            color: "#151923"
+            border.color: "#303746"
+            border.width: 1
+        }
+
         Connections {
             target: plasmoid
             function onExpandedChanged() {
                 if (plasmoid.expanded) {
+                    popupSetup.restart();
                     searchInput.text = "";
                     root.showAllApps = false;
                     root.rootModel.refresh();
@@ -175,6 +200,7 @@ Item {
 
         ColumnLayout {
             anchors.fill: parent
+            anchors.bottomMargin: menu.bottomGap
             spacing: 0
 
             // Search field
@@ -420,9 +446,8 @@ Item {
                 Layout.preferredHeight: 62 * root.px
                 Rectangle {
                     anchors.fill: parent
-                    anchors.leftMargin: -12 * root.px
-                    anchors.rightMargin: -12 * root.px
-                    anchors.bottomMargin: -12 * root.px
+                    anchors.margins: 1
+                    radius: 11 * root.px
                     color: Qt.rgba(0, 0, 0, 0.22)
                     Rectangle {
                         anchors.top: parent.top

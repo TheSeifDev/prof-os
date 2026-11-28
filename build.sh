@@ -204,10 +204,13 @@ fi
 if [[ -d "$CHROOT_DIR/home/prof" ]]; then
   for rel in .config/plasmarc .config/plasmashellrc .config/kdeglobals .config/kwinrc \
     .config/Kvantum/kvantum.kvconfig .config/Kvantum/ProfFluentDark/ProfFluentDark.kvconfig \
-    .config/Kvantum/ProfFluentDark/ProfFluentDark.svg .local/share/color-schemes/ProfGlassDark.colors; do
+    .config/Kvantum/ProfFluentDark/ProfFluentDark.svg .local/share/color-schemes/ProfGlassDark.colors \
+    .bashrc .config/konsolerc .local/share/konsole/Ubuntu.profile .local/share/konsole/Ubuntu.colorscheme; do
     root install -D -m 0644 "$ROOT_DIR/config/skel/$rel" "$CHROOT_DIR/home/prof/$rel"
     root chown --reference="$CHROOT_DIR/home/prof/.config" "$CHROOT_DIR/home/prof/$rel"
   done
+  root chroot "$CHROOT_DIR" usermod --shell /bin/bash prof
+  root chown -R --reference="$CHROOT_DIR/home/prof/.config" "$CHROOT_DIR/home/prof/.local/share/konsole"
   # A stale applet layout would keep the previous dock instead of the new default taskbar.
   root rm -f -- "$CHROOT_DIR/home/prof/.config/plasma-org.kde.plasma.desktop-appletsrc"
   root chown -R --reference="$CHROOT_DIR/home/prof/.config" \

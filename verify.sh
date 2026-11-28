@@ -12,6 +12,7 @@ required_files=(
   assets/generate-assets.py assets/source/prof-os-logo-original.png
   design/tokens.json design/build-design-system.py docs/DESIGN-SYSTEM.md docs/design-system-specimen.png
   config/icons/ProfOS/index.theme config/icons/ProfOS/scalable/apps/utilities-terminal.svg
+  config/icons/taskbar/terminal.svg config/icons/taskbar/settings.svg
   config/icons/ProfOS/scalable/places/folder.svg
   config/icons/ProfOS/small/categories/applications-development.svg
   config/plasma/desktoptheme/prof-glass/metadata.json
@@ -22,12 +23,15 @@ required_files=(
   config/firefox/profiles/dev/user.js config/firefox/profiles/pentest/user.js config/firefox/profiles/hardened/user.js
   config/calamares/settings.conf config/calamares/modules/users.conf config/calamares/modules/unpackfs.conf
   config/calamares/modules/shellprocess-prof.conf config/calamares/branding/prof-os/branding.desc
-  config/calamares/branding/prof-os/show.qml config/skel/.zshrc config/skel/.config/starship.toml
+  config/calamares/branding/prof-os/show.qml config/skel/.zshrc config/skel/.bashrc config/skel/.config/starship.toml
   config/skel/.config/kdeglobals config/skel/.config/kwinrc config/skel/.config/plasmarc
-  config/skel/.config/plasmashellrc scripts/apply-plasma-panel-insets.py
+  config/skel/.config/plasmashellrc config/skel/.config/konsolerc scripts/apply-plasma-panel-insets.py
   config/plasma/layout-templates/org.kde.plasma.desktop.defaultPanel/contents/layout.js
+  config/skel/.local/share/konsole/Ubuntu.profile config/skel/.local/share/konsole/Ubuntu.colorscheme
   config/skel/.local/share/color-schemes/ProfGlassDark.colors
   config/skel/.config/kitty/kitty.conf config/skel/.config/Kvantum/kvantum.kvconfig
+  config/skel/.config/Kvantum/ProfFluentDark/ProfFluentDark.kvconfig
+  config/skel/.config/Kvantum/ProfFluentDark/ProfFluentDark.svg
   config/skel/.config/Kvantum/ProfGlassDark/ProfGlassDark.kvconfig
   config/skel/.config/Kvantum/ProfGlassDark/ProfGlassDark.svg
   modules/dev.txt modules/ai.txt modules/hardware.txt modules/red.txt modules/blue.txt
@@ -60,32 +64,34 @@ ast.parse(py.read_text(encoding="utf-8"), filename=str(py))
 layout = root / "config/plasma/layout-templates/org.kde.plasma.desktop.defaultPanel/contents/layout.js"
 layout_text = layout.read_text(encoding="utf-8")
 for marker in (
-    'dock.location = "bottom"',
-    'dock.height = 60',
-    'dock.alignment = "center"',
-    'var dockWidth = Math.min(780, Math.max(560, Math.round(dockGeometry.width * 0.58)))',
-    'header.location = "top"',
-    'header.height = 54',
-    'dateDisplayFormat", "BelowTime"',
-    'customDateFormat", "ddd  ·  d MMM"',
-    'prof-os',
+    'var bar = new Panel;',
+    'bar.location = "bottom"',
+    'bar.height = 48',
+    'bar.alignment = "center"',
+    'start = bar.addWidget("org.profos.start")',
+    'customDateFormat", "d/M/yyyy"',
 ):
     if marker not in layout_text:
         raise SystemExit(f"PROF OS Plasma layout is missing required styling: {marker}")
+if 'dateDisplayFormat", "BelowTime"' not in layout_text or 'dateFormat", "custom"' not in layout_text:
+    raise SystemExit("PROF OS Plasma clock is missing its custom date display configuration")
 plasmarc = configparser.ConfigParser()
 plasmarc.read(root / "config/skel/.config/plasmarc", encoding="utf-8")
 panel_config = configparser.ConfigParser()
 panel_config.read(root / "config/skel/.config/plasmashellrc", encoding="utf-8")
-for section in ("PlasmaViews][Panel 2", "PlasmaViews][Panel 16"):
-    if section not in panel_config or panel_config.get(section, "floating", fallback="0") != "1":
-        raise SystemExit(f"Plasma panel floating preference is missing: {section}")
+section = "PlasmaViews][Panel 2"
+if section not in panel_config or panel_config.get(section, "floating", fallback=None) != "0":
+    raise SystemExit(f"Plasma panel must use floating=0: {section}")
 if "PlasmaViews" in plasmarc:
     raise SystemExit("panel-view preferences belong in plasmashellrc, not plasmarc")
 inset_helper = root / "scripts/apply-plasma-panel-insets.py"
 ast.parse(inset_helper.read_text(encoding="utf-8"), filename=str(inset_helper))
-for marker in ("panel.distance = 18", "panel.distance = 12", "Component.onCompleted", "containment_hook"):
-    if marker not in inset_helper.read_text(encoding="utf-8"):
+inset_text = inset_helper.read_text(encoding="utf-8")
+for marker in ("if (containment.location === PlasmaCore.Types.BottomEdge)", "if (containment.location === PlasmaCore.Types.TopEdge)", "Component.onCompleted", "containment_hook"):
+    if marker not in inset_text:
         raise SystemExit(f"Plasma panel inset helper is missing: {marker}")
+if inset_text.count("panel.distance = 0") != 2:
+    raise SystemExit("Plasma panel inset helper must set distance=0 for both top and bottom edges")
 if "apply-plasma-panel-insets.py" not in (root / "build.sh").read_text(encoding="utf-8"):
     raise SystemExit("build.sh does not apply the Plasma panel inset patch")
 with tempfile.TemporaryDirectory() as temp:
@@ -109,8 +115,11 @@ with tempfile.TemporaryDirectory() as temp:
     if patched.count("applyProfPanelInsets();") != 1:
         raise SystemExit("Plasma panel inset hook was not merged into the existing containment handler")
     subprocess.run([sys.executable, str(inset_helper), str(fake_root)], check=True, stdout=subprocess.DEVNULL)
-    if panel_view.read_text(encoding="utf-8").count("PROF OS panel insets") != 1:
+    patched_twice = panel_view.read_text(encoding="utf-8")
+    if patched_twice.count("PROF OS panel insets") != 1:
         raise SystemExit("Plasma panel inset patch is not idempotent")
+    if patched_twice.count("applyProfPanelInsets();") != 1:
+        raise SystemExit("Plasma panel inset patch is not idempotent: containment hook was duplicated")
 json.loads((root / "config/firefox/policies.json").read_text(encoding="utf-8"))
 profiles = configparser.ConfigParser()
 profiles.read(root / "config/firefox/profiles.ini", encoding="utf-8")
@@ -121,8 +130,32 @@ for relative in ("config/skel/.config/kdeglobals", "config/skel/.config/kwinrc",
     parsed = configparser.ConfigParser()
     if not parsed.read(root / relative, encoding="utf-8"):
         raise SystemExit(f"KDE configuration could not be read: {relative}")
+konsole = configparser.ConfigParser()
+if not konsole.read(root / "config/skel/.config/konsolerc", encoding="utf-8"):
+    raise SystemExit("Konsole configuration could not be read")
+default_profile = konsole.get("Desktop Entry", "DefaultProfile", fallback="")
+if default_profile != "Ubuntu.profile":
+    raise SystemExit(f"Konsole default profile must be Ubuntu.profile, got: {default_profile!r}")
+profile = configparser.ConfigParser()
+if not profile.read(root / "config/skel/.local/share/konsole" / default_profile, encoding="utf-8"):
+    raise SystemExit("Konsole default profile could not be read")
+if profile.get("General", "Command", fallback="") != "/bin/bash":
+    raise SystemExit("Konsole default profile must launch /bin/bash")
+if profile.get("General", "Directory", fallback="") != "~":
+    raise SystemExit("Konsole default profile must start in the user's home directory")
+if profile.get("Appearance", "Font", fallback="").split(",", 1)[0] != "Ubuntu Mono":
+    raise SystemExit("Konsole default profile must use Ubuntu Mono")
+color_scheme = profile.get("Appearance", "ColorScheme", fallback="")
+if color_scheme != "Ubuntu":
+    raise SystemExit(f"Konsole default profile must use the Ubuntu color scheme, got: {color_scheme!r}")
+scheme = configparser.ConfigParser()
+scheme_path = root / "config/skel/.local/share/konsole" / f"{color_scheme}.colorscheme"
+if not scheme.read(scheme_path, encoding="utf-8"):
+    raise SystemExit(f"Konsole color scheme could not be read: {scheme_path}")
+if "Aubergine" not in scheme.get("General", "Description", fallback="") or scheme.get("Background", "Color", fallback="") != "48,10,36":
+    raise SystemExit("Konsole Ubuntu color scheme must use the Aubergine background")
 PY
-pass 'Python syntax, Firefox JSON, and profile index'
+pass 'Python syntax, Firefox JSON, profile index, and Konsole defaults'
 
 python3 - "$ROOT_DIR" <<'PY'
 import pathlib, sys
@@ -141,6 +174,9 @@ for path in files:
     if not isinstance(value, dict):
         raise SystemExit(f"expected a YAML mapping: {path}")
 settings = yaml.safe_load((root / "config/calamares/settings.conf").read_text(encoding="utf-8"))
+users = yaml.safe_load((root / "config/calamares/modules/users.conf").read_text(encoding="utf-8"))
+if users.get("user", {}).get("shell") != "/bin/bash":
+    raise SystemExit("Calamares user shell must default to /bin/bash")
 sequence = settings.get("sequence", [])
 if not any("unpackfs" in phase.get("exec", []) for phase in sequence if isinstance(phase, dict)):
     raise SystemExit("Calamares sequence has no unpackfs step")
@@ -162,8 +198,10 @@ for name, size in expected.items():
         if image.size != size:
             raise SystemExit(f"{name}: expected {size}, got {image.size}")
 ET.parse(root / "config/skel/.config/Kvantum/ProfGlassDark/ProfGlassDark.svg")
+for icon in ("terminal.svg", "settings.svg"):
+    ET.parse(root / "config/icons/taskbar" / icon)
 PY
-pass 'PNG assets, dimensions, and Kvantum SVG XML'
+pass 'PNG assets, dimensions, Kvantum theme SVG, and taskbar SVG XML'
 
 python3 - "$ROOT_DIR" <<'PY'
 import configparser, json, pathlib, subprocess, sys, tempfile, shutil, xml.etree.ElementTree as ET
@@ -231,8 +269,12 @@ if plasmarc_theme["Theme"]["name"] != "prof-glass":
     raise SystemExit("plasmarc does not select the PROF Glass Plasma theme")
 kdeglobals = configparser.ConfigParser()
 kdeglobals.read(root / "config/skel/.config/kdeglobals", encoding="utf-8")
-if kdeglobals["Icons"]["Theme"] != "ProfOS":
-    raise SystemExit("kdeglobals does not select the ProfOS icon theme")
+if kdeglobals["Icons"]["Theme"] != "ProfFluent":
+    raise SystemExit("kdeglobals does not select the ProfFluent icon theme")
+kvantum = configparser.ConfigParser()
+kvantum.read(root / "config/skel/.config/Kvantum/kvantum.kvconfig", encoding="utf-8")
+if kvantum.get("General", "theme", fallback="") != "ProfFluentDark":
+    raise SystemExit("Kvantum does not select the ProfFluentDark theme")
 # Generated design outputs must be in sync with tokens.json.
 tmp = pathlib.Path(tempfile.mkdtemp())
 try:
